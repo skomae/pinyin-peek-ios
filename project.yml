@@ -1,0 +1,72 @@
+# Pinyin Peek for iPhone — point the camera at Chinese, read pinyin,
+# glosses and translations over the characters.
+#
+# The Chinese word stack (dictionary, segmentation, pinyin) and the on-device
+# translation service are ported from skomae/voicepad-apple; the sentence
+# splitter and the camera flow are ported from skomae/pinyin-peek (Android).
+name: PinyinPeek
+options:
+  bundleIdPrefix: com.skomae
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    PINYIN_PEEK_BUNDLE_ID: com.skomae.pinyinpeek
+targets:
+  PinyinPeek:
+    type: application
+    platform: iOS
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
+    sources:
+      - PinyinPeek
+    info:
+      path: PinyinPeek/Info.plist
+      properties:
+        CFBundleDisplayName: Pinyin Peek
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        # The camera is the whole app: without this key iOS kills it on first
+        # AVCaptureSession creation, with no prompt.
+        NSCameraUsageDescription: Pinyin Peek uses the camera to read Chinese text and draw pinyin and English over it. Nothing leaves the phone.
+        # Photos come through the system picker, which needs no permission key.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PINYIN_PEEK_BUNDLE_ID)
+        TARGETED_DEVICE_FAMILY: "1,2"
+  PinyinPeekTests:
+    type: bundle.unit-test
+    platform: iOS
+    # Compiles the pure model code directly (no host app), the way
+    # voicepad-apple's test target does: tests never launch the app or touch
+    # the camera. New pure logic in PinyinPeek/Models is testable with zero
+    # project changes.
+    sources:
+      - PinyinPeekTests
+      - PinyinPeek/Models
+      - PinyinPeek/Ocr/OcrTypes.swift
+      - PinyinPeek/Ocr/VisionOcr.swift
+      - PinyinPeek/Resources/zh_dict.dat
+      - PinyinPeek/Resources/menu-sample.jpg
+      - PinyinPeek/Translation/LanguageTags.swift
+      - PinyinPeek/Translation/Romanizer.swift
+      - PinyinPeek/Translation/TranslationMemory.swift
+      - PinyinPeek/Translation/SentenceTranslator.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skomae.pinyinpeek.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  PinyinPeek:
+    build:
+      targets:
+        PinyinPeek: all
+    test:
+      targets:
+        - PinyinPeekTests

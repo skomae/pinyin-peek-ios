@@ -1,0 +1,7 @@
+// Signing defaults. Put your own values in Config/Local.xcconfig (not
+// committed), e.g.
+//   DEVELOPMENT_TEAM = ABCDE12345
+// so they survive `xcodegen generate`.
+CODE_SIGN_STYLE = Automatic
+
+#include? "Local.xcconfig"
