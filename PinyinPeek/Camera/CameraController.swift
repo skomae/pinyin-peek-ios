@@ -37,12 +37,23 @@ final class CameraController: NSObject, AVCapturePhotoCaptureDelegate {
 
     override init() {
         super.init()
-        configure()
-    }
-
-    private func configure() {
+        // Device discovery waits for camera access: before the user answers the
+        // permission prompt there are no devices to find, and configuring then
+        // would leave the session input-less forever.
         session.beginConfiguration()
         session.sessionPreset = .photo
+        if session.canAddOutput(photoOutput) { session.addOutput(photoOutput) }
+        session.commitConfiguration()
+        previewLayer.session = session
+        previewLayer.videoGravity = .resizeAspect
+    }
+
+    /// Finds the cameras and connects one. Called from `start()`, which runs
+    /// after the permission ask; safe to call repeatedly — the first
+    /// pre-permission attempt legitimately finds nothing, and the grant has to
+    /// trigger another one, so it retries whenever no input is connected.
+    private func configureDevicesIfNeeded() {
+        guard videoInput == nil else { return }
         // The front camera is a builtInWideAngleCamera too — position filters
         // it, the type list does not name it.
         let discovery = AVCaptureDevice.DiscoverySession(
@@ -53,10 +64,6 @@ final class CameraController: NSObject, AVCapturePhotoCaptureDelegate {
         let preferred = lenses.first { $0.device.position == .back && $0.device.deviceType == .builtInWideAngleCamera }
             ?? lenses.first
         if let preferred { setInput(preferred.device) }
-        if session.canAddOutput(photoOutput) { session.addOutput(photoOutput) }
-        session.commitConfiguration()
-        previewLayer.session = session
-        previewLayer.videoGravity = .resizeAspect
     }
 
     private func setInput(_ device: AVCaptureDevice) {
@@ -82,6 +89,9 @@ final class CameraController: NSObject, AVCapturePhotoCaptureDelegate {
     }
 
     func start() {
+        // Runs after the permission ask; connects the cameras when access
+        // allows it, and retries on every later call until an input exists.
+        configureDevicesIfNeeded()
         sessionQueue.async { [session] in
             if !session.isRunning { session.startRunning() }
         }
@@ -95,8 +105,17 @@ final class CameraController: NSObject, AVCapturePhotoCaptureDelegate {
         isRunning = false
     }
 
+    /// Whether a shot can actually be taken: a camera is connected and the
+    /// session is live. Handing the shutter to a session with no input is what
+    /// crashed the first device build.
+    var canCapture: Bool { videoInput != nil && session.isRunning }
+
     /// Takes one shot at full quality. The photo comes back turned upright.
     func capturePhoto(completion: @escaping (UIImage?) -> Void) {
+        guard canCapture else {
+            completion(nil)
+            return
+        }
         let settings = AVCapturePhotoSettings()
         settings.photoQualityPrioritization = .quality
         captureCompletion = completion

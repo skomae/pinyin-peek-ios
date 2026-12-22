@@ -60,6 +60,10 @@ struct CameraScreen: View {
     }
 
     private func shutter() {
+        guard camera.canCapture else {
+            model.statusMessage = "The camera isn't ready yet. Check that Pinyin Peek has camera access (Settings → Privacy & Security → Camera), then reopen the app. The photo picker works without it."
+            return
+        }
         camera.capturePhoto { image in
             if let image {
                 model.showPhoto(image)

@@ -49,6 +49,8 @@ struct RootView: View {
             #endif
             if await CameraController.requestAccess(), model.isPreview {
                 camera.start()
+            } else if model.isPreview {
+                model.statusMessage = "Pinyin Peek needs camera access to read text. Enable it in Settings → Privacy & Security → Camera; the photo picker works without it."
             }
         }
         .alert(model.statusMessage ?? "", isPresented: Binding(
