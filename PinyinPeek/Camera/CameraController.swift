@@ -42,7 +42,13 @@ final class CameraController: NSObject, AVCapturePhotoCaptureDelegate {
         // would leave the session input-less forever.
         session.beginConfiguration()
         session.sessionPreset = .photo
-        if session.canAddOutput(photoOutput) { session.addOutput(photoOutput) }
+        if session.canAddOutput(photoOutput) {
+            session.addOutput(photoOutput)
+            // The per-shot settings ask for .quality; an output whose ceiling
+            // stays at the .balanced default throws on the shutter — that was
+            // the first device build's crash.
+            photoOutput.maxPhotoQualityPrioritization = .quality
+        }
         session.commitConfiguration()
         previewLayer.session = session
         previewLayer.videoGravity = .resizeAspect
