@@ -94,6 +94,52 @@ final class SentenceSplitterTests: XCTestCase {
         XCTAssertEqual(out.map(\.text), ["半份"])
     }
 
+    func testMenuRowSplitsAtEveryPrice() {
+        // A row carrying several items becomes one sentence per item, not a run-on.
+        let out = SentenceSplitter.split([hline("纯肉包 3元 粉条鲜肉包 2元 酸菜鲜肉包 2元", 0, 0)])
+        XCTAssertEqual(out.map(\.text), ["纯肉包 3元", "粉条鲜肉包 2元", "酸菜鲜肉包 2元"])
+    }
+
+    func testDecimalPricesSplitAtTheBoundary() {
+        let out = SentenceSplitter.split([hline("白菜素包 1.5元 叉烧包 2.5元", 0, 0)])
+        XCTAssertEqual(out.map(\.text), ["白菜素包 1.5元", "叉烧包 2.5元"])
+    }
+
+    func testQuantityPriceWithSeparatorStaysInItsItem() {
+        let out = SentenceSplitter.split([hline("香脆藕夹 5元/3个 汉口油香 2元", 0, 0)])
+        XCTAssertEqual(out.map(\.text), ["香脆藕夹 5元/3个", "汉口油香 2元"])
+    }
+
+    func testProseWithTwoPricesStaysWhole() {
+        // Two prices, but the slots are not menu items — the row is prose.
+        let out = SentenceSplitter.split([hline("从3元涨到5元", 0, 0)])
+        XCTAssertEqual(out.map(\.text), ["从3元涨到5元"])
+    }
+
+    func testPricePairIsNotAMenu() {
+        let out = SentenceSplitter.split([hline("3元 5元", 0, 0)])
+        XCTAssertTrue(out.isEmpty)
+    }
+
+    func testMenuRowSitsAmongProseLines() {
+        // The prose around a menu row keeps its own sentences; the row splits at prices.
+        let out = SentenceSplitter.split([
+            hline("今天天气很好", 0, 0),
+            hline("纯肉包 3元 粉条鲜肉包 2元", 0, 44),
+            hline("我们去看电影。", 0, 88),
+        ])
+        XCTAssertEqual(out.map(\.text), ["今天天气很好", "纯肉包 3元", "粉条鲜肉包 2元", "我们去看电影。"])
+    }
+
+    func testMenuFragmentsDoNotOverlapAndCoverTheRow() {
+        let out = SentenceSplitter.split([hline("纯肉包 3元 粉条鲜肉包 2元", 0, 0)])
+        XCTAssertEqual(out.count, 2)
+        // Each fragment covers exactly its own characters: six wide, then nine.
+        XCTAssertEqual(out[0].box.maxX, 240, accuracy: 0.001)  // "纯肉包 3元" = six characters
+        XCTAssertEqual(out[1].box.maxX, 600, accuracy: 0.001)  // the row ends at fifteen characters
+        XCTAssertLessThan(out[0].box.minX, out[1].box.minX)
+    }
+
     func testSentenceBoxIsTheUnionOfItsCharacters() {
         let out = SentenceSplitter.split([hline("今天天气很好", 0, 0), hline("我们去看电影。", 0, 44)])
         let box = out.single().box

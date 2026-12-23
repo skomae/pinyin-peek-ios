@@ -47,7 +47,18 @@ enum SentenceSplitter {
         var out: [Sentence] = []
         for line in lines where isVertical(line) { out += splitChars(line.chars) }
         let horizontal = lines.filter { !isVertical($0) }.sorted { $0.box.minY < $1.box.minY }
-        for block in groupBlocks(horizontal) { out += splitChars(block) }
+        var pending: [OcrLine] = []
+        for line in horizontal {
+            guard let ends = menuSplitEnds(line.text) else {
+                pending.append(line)
+                continue
+            }
+            // A menu row stands apart: flush the prose around it, then cut at the prices.
+            for block in groupBlocks(pending) { out += splitChars(block) }
+            pending.removeAll()
+            out += menuSentences(line.chars, ends)
+        }
+        for block in groupBlocks(pending) { out += splitChars(block) }
         // Punctuation alone is not worth translating, and neither is a bare price.
         // A sentence is kept when it carries Han or ASCII letters or digits and
         // is not nothing but a price or a quantity.
@@ -156,5 +167,78 @@ enum SentenceSplitter {
     private static func isDigitChar(_ c: Character) -> Bool {
         guard let v = c.unicodeScalars.first?.value else { return false }
         return (0x30...0x39).contains(v) || (0xFF10...0xFF19).contains(v)
+    }
+
+    private static func isPriceDigit(_ c: Character) -> Bool {
+        guard let v = c.unicodeScalars.first?.value else { return false }
+        return (0x30...0x39).contains(v) || (0xFF10...0xFF19).contains(v)
+    }
+
+    private static func isAsciiLetter(_ c: Character) -> Bool {
+        guard c.isASCII, let v = c.unicodeScalars.first?.value else { return false }
+        return (0x41...0x5A).contains(v) || (0x61...0x7A).contains(v)
+    }
+
+    /// The end offsets of every price token in `text` — "3元", "1.5元", "5元/3个" —
+    /// or nil when the line is not a menu row: fewer than two tokens, or an item
+    /// slot without two letters of its own. "从3元涨到5元" is prose carrying two
+    /// prices and stays whole; "3元 5元" is a price pair the bare-price filter drops.
+    private static func menuSplitEnds(_ text: String) -> [Int]? {
+        let chars = Array(text)
+        var ends: [Int] = []
+        var starts: [Int] = []
+        var i = 0
+        while i < chars.count {
+            if !isPriceDigit(chars[i]) { i += 1; continue }
+            let start = i
+            var j = i
+            while j < chars.count && isPriceDigit(chars[j]) { j += 1 }
+            if j + 1 < chars.count && (chars[j] == "." || chars[j] == "．") && isPriceDigit(chars[j + 1]) {
+                j += 2
+                while j < chars.count && isPriceDigit(chars[j]) { j += 1 }
+            }
+            if j >= chars.count || !priceUnits.contains(chars[j]) { i = j; continue }
+            j += 1 // the unit
+            // One trailing quantity — "5元/3个", "10元3份": a mark, digits, a unit.
+            var q = j
+            if q < chars.count && priceMarks.contains(chars[q]) { q += 1 }
+            let digits = q
+            while q < chars.count && isPriceDigit(chars[q]) { q += 1 }
+            if q > digits && q < chars.count && priceUnits.contains(chars[q]) { q += 1 }
+            j = q
+            ends.append(j)
+            starts.append(start)
+            i = j
+        }
+        guard ends.count >= 2 else { return nil }
+        // Every item slot must carry a word of its own: the text before each token,
+        // two or more Han or ASCII letters. A slot of only digits or units means the
+        // tokens are not item prices.
+        var prevEnd = 0
+        for idx in ends.indices {
+            let slot = Array(chars[prevEnd..<starts[idx]])
+            if slot.count(where: { isHan($0) || isAsciiLetter($0) }) < 2 { return nil }
+            prevEnd = ends[idx]
+        }
+        return ends
+    }
+
+    /// The sentences of one menu row, cut at its price tokens; the tail after the
+    /// last price is one too.
+    private static func menuSentences(_ chars: [OcrChar], _ ends: [Int]) -> [Sentence] {
+        var out: [Sentence] = []
+        var start = 0
+        for end in ends {
+            if start < end {
+                let s = sentence(chars, start, end)[0]
+                out.append(Sentence(text: s.text.trimmingCharacters(in: .whitespaces), box: s.box))
+            }
+            start = end
+        }
+        if start < chars.count {
+            let s = sentence(chars, start, chars.count)[0]
+            out.append(Sentence(text: s.text.trimmingCharacters(in: .whitespaces), box: s.box))
+        }
+        return out
     }
 }
