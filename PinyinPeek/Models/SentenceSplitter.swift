@@ -179,14 +179,12 @@ enum SentenceSplitter {
         return (0x41...0x5A).contains(v) || (0x61...0x7A).contains(v)
     }
 
-    /// The end offsets of every price token in `text` — "3元", "1.5元", "5元/3个" —
-    /// or nil when the line is not a menu row: fewer than two tokens, or an item
-    /// slot without two letters of its own. "从3元涨到5元" is prose carrying two
-    /// prices and stays whole; "3元 5元" is a price pair the bare-price filter drops.
-    private static func menuSplitEnds(_ text: String) -> [Int]? {
+    /// The price tokens in `text` as (start, end) pairs — "3元", "1.5元",
+    /// "5元/3个". MenuReader asks whether a line carries any price to find the
+    /// board, and this is the one scanner both of them use.
+    static func priceTokens(_ text: String) -> [(start: Int, end: Int)] {
         let chars = Array(text)
-        var ends: [Int] = []
-        var starts: [Int] = []
+        var tokens: [(start: Int, end: Int)] = []
         var i = 0
         while i < chars.count {
             if !isPriceDigit(chars[i]) { i += 1; continue }
@@ -206,21 +204,33 @@ enum SentenceSplitter {
             while q < chars.count && isPriceDigit(chars[q]) { q += 1 }
             if q > digits && q < chars.count && priceUnits.contains(chars[q]) { q += 1 }
             j = q
-            ends.append(j)
-            starts.append(start)
+            tokens.append((start, j))
             i = j
         }
-        guard ends.count >= 2 else { return nil }
+        return tokens
+    }
+
+    /// Whether `text` carries at least one price token.
+    static func hasPrice(_ text: String) -> Bool { !priceTokens(text).isEmpty }
+
+    /// The end offsets of every price token in `text`, or nil when the line is not
+    /// a menu row: fewer than two tokens, or an item slot without two letters of
+    /// its own. "从3元涨到5元" is prose carrying two prices and stays whole;
+    /// "3元 5元" is a price pair the bare-price filter drops.
+    private static func menuSplitEnds(_ text: String) -> [Int]? {
+        let chars = Array(text)
+        let tokens = priceTokens(text)
+        guard tokens.count >= 2 else { return nil }
         // Every item slot must carry a word of its own: the text before each token,
         // two or more Han or ASCII letters. A slot of only digits or units means the
         // tokens are not item prices.
         var prevEnd = 0
-        for idx in ends.indices {
-            let slot = Array(chars[prevEnd..<starts[idx]])
+        for token in tokens {
+            let slot = Array(chars[prevEnd..<token.start])
             if slot.count(where: { isHan($0) || isAsciiLetter($0) }) < 2 { return nil }
-            prevEnd = ends[idx]
+            prevEnd = token.end
         }
-        return ends
+        return tokens.map { $0.end }
     }
 
     /// The sentences of one menu row, cut at its price tokens; the tail after the

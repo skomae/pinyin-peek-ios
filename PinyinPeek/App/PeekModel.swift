@@ -61,6 +61,7 @@ final class PeekModel {
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var translateTask: Task<Void, Never>?
     @ObservationIgnored private var wholeMode = false
+    @ObservationIgnored private var menuMode = false
 
     // The translator defaults inside the body: a default argument is evaluated
     // in a nonisolated context, and EnglishTranslator's init is main-actor.
@@ -114,13 +115,22 @@ final class PeekModel {
         scan(rect: imageBounds, whole: true)
     }
 
+    /// Reads the entire photo as a menu: the same scan, then the reading is
+    /// pruned to the board — the stall around it is not menu — and the section
+    /// headings get their native translation.
+    func readMenu() {
+        guard capturedCG != nil else { return }
+        scan(rect: imageBounds, whole: true, menu: true)
+    }
+
     /// The shared scan behind both reads: recognises `rect` of the photo, pins
     /// what the text is made of, annotates it, and starts translating.
-    private func scan(rect: CGRect, whole: Bool) {
+    private func scan(rect: CGRect, whole: Bool, menu: Bool = false) {
         // A new area means new labels and its own pinned language and direction.
         sourcePin.clear()
         cancelWork()
         wholeMode = whole
+        menuMode = menu
         hasSelection = true
         selection = rect
         isProcessing = true
@@ -242,13 +252,23 @@ final class PeekModel {
     /// reading never blanks the bar.
     private func translateWhole(_ reading: OcrResult) {
         translateTask?.cancel()
-        let sentences = SentenceSplitter.split(reading.lines).map { sentence in
+        let base = menuMode ? MenuReader.read(reading.lines) : SentenceSplitter.split(reading.lines)
+        let sentences = base.map { sentence in
             Sentence(text: sentence.text, box: sentence.box.offsetBy(dx: selection.minX, dy: selection.minY))
         }
         guard sourcePin.translates, !sentences.isEmpty else {
             translation = reading.text
             isTranslating = false
             return
+        }
+        // Menu mode: the section headings have a native translation — the engine
+        // reads 包点 as "packet point" — and memory hands it to the runner for free.
+        if menuMode {
+            for sentence in sentences {
+                if let english = MenuReader.headingTranslation(sentence.text) {
+                    memory.put(sentence.text, english)
+                }
+            }
         }
         var seed = [String](repeating: "", count: sentences.count)
         if let current = wholeImage {

@@ -97,6 +97,12 @@ struct FrozenScreen: View {
                 Label("Whole image", systemImage: "list.number")
             }
             .buttonStyle(.borderedProminent)
+            Button {
+                model.readMenu()
+            } label: {
+                Label("Menu", systemImage: "menucard")
+            }
+            .buttonStyle(.bordered)
         }
         .padding()
         .background(.black.opacity(0.55))
