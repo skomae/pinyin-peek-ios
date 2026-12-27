@@ -225,9 +225,17 @@ enum SentenceSplitter {
         // two or more Han or ASCII letters. A slot of only digits or units means the
         // tokens are not item prices.
         var prevEnd = 0
-        for token in tokens {
+        for (idx, token) in tokens.enumerated() {
             let slot = Array(chars[prevEnd..<token.start])
-            if slot.count(where: { isHan($0) || isAsciiLetter($0) }) < 2 { return nil }
+            let words = slot.count(where: { isHan($0) || isAsciiLetter($0) })
+            if words < 2 {
+                // The first slot may be empty: the recogniser sometimes drops the
+                // first item's name and the row starts with its price ("3元 粉条
+                // 鲜肉包 2元 …"). Any other short slot means the tokens are not
+                // item prices — "从3元涨到5元" carries one letter before its first.
+                if idx == 0 && words == 0 { prevEnd = token.end; continue }
+                return nil
+            }
             prevEnd = token.end
         }
         return tokens.map { $0.end }

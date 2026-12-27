@@ -110,6 +110,14 @@ final class SentenceSplitterTests: XCTestCase {
         XCTAssertEqual(out.map(\.text), ["香脆藕夹 5元/3个", "汉口油香 2元"])
     }
 
+    func testRowStartingWithAPriceStillSplits() {
+        // The recogniser dropped the first item's name, so the row starts with its
+        // price. The remaining slots carry the words: still a menu row, and the
+        // bare "3元" fragment is dropped as a price.
+        let out = SentenceSplitter.split([hline("3元 粉条鲜肉包 2元 酸菜鲜肉包 2元", 0, 0)])
+        XCTAssertEqual(out.map(\.text), ["粉条鲜肉包 2元", "酸菜鲜肉包 2元"])
+    }
+
     func testProseWithTwoPricesStaysWhole() {
         // Two prices, but the slots are not menu items — the row is prose.
         let out = SentenceSplitter.split([hline("从3元涨到5元", 0, 0)])
