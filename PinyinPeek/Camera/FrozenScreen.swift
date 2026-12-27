@@ -288,18 +288,23 @@ struct AnnotationOverlay: View {
             let fontSize = min(16, max(10, box.height * 0.42))
             let text = Text(english)
                 .font(.system(size: fontSize, weight: .semibold))
-                .foregroundStyle(captionYellow)
-                .lineLimit(2)
-                .truncationMode(.tail)
-            let size = context.resolve(text).size
+                // Text-only modifiers: font and foregroundColor both answer Text.
+                // lineLimit is a View modifier and answers some View, which
+                // resolve/draw do not take — captions stay one line.
+                .foregroundColor(captionYellow)
+            // Measured with UIKit, not context.resolve: this SDK's resolve only
+            // takes Image. The font matches the Text's exactly, so the pill and
+            // the glyphs agree.
+            let font = UIFont.systemFont(ofSize: fontSize, weight: .semibold)
+            let textSize = (english as NSString).size(withAttributes: [.font: font])
             let pad: CGFloat = 5
-            let pillWidth = size.width + pad * 2
-            let pillHeight = size.height + pad * 2
+            let pillWidth = textSize.width + pad * 2
+            let pillHeight = textSize.height + pad * 2
             let pill = CGRect(x: box.midX - pillWidth / 2, y: box.minY - pillHeight - 2,
                               width: pillWidth, height: pillHeight)
             // A caption that would land off the photo is left out, like a gloss
-            // with no free space.
-            guard let onPhoto = pill.intersection(layout.image), onPhoto.width > 4 else { continue }
+            // with no free space. (intersection answers CGRect, null when empty.)
+            guard pill.intersects(layout.image) else { continue }
             let background = Path(roundedRect: pill, cornerRadius: 6)
             context.fill(background, with: .color(.black.opacity(0.78)))
             context.draw(text, at: CGPoint(x: pill.midX, y: pill.midY))
