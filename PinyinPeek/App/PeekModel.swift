@@ -42,6 +42,8 @@ final class PeekModel {
     private(set) var isTranslating = false
     /// The sentences of a whole-image reading and their translations. Nil for a selection.
     private(set) var wholeImage: WholeImage?
+    /// EN style: translation captions over the photo instead of pinyin and glosses.
+    private(set) var englishOverlay = false
     var statusMessage: String?
 
     // MARK: Held across reads
@@ -104,7 +106,7 @@ final class PeekModel {
     /// Reads the text in `rect`, which is in the photo's pixels.
     func readSelection(_ rect: CGRect) {
         guard capturedCG != nil, imageBounds.intersects(rect) else { return }
-        scan(rect: rect.intersection(imageBounds) ?? rect, whole: false)
+        scan(rect: rect.intersection(imageBounds) ?? rect, whole: englishOverlay)
     }
 
     /// Reads the entire photo instead of a selection: every line is recognised,
@@ -121,6 +123,21 @@ final class PeekModel {
     func readMenu() {
         guard capturedCG != nil else { return }
         scan(rect: imageBounds, whole: true, menu: true)
+    }
+
+    /// Switches the overlay between pinyin and gloss annotations and translation
+    /// captions over the photo. A read already on screen is taken again in the
+    /// new style — a whole-image read keeps its menu pruning — so the toggle
+    /// answers at once; the choice sticks for the reads that follow.
+    func setEnglishOverlay(_ on: Bool) {
+        guard englishOverlay != on else { return }
+        englishOverlay = on
+        guard capturedCG != nil else { return }
+        if wholeImage != nil {
+            scan(rect: imageBounds, whole: true, menu: menuMode)
+        } else if hasSelection, !recognizedText.isEmpty {
+            scan(rect: selection, whole: on)
+        }
     }
 
     /// The shared scan behind both reads: recognises `rect` of the photo, pins

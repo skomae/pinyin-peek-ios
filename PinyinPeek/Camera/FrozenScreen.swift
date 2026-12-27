@@ -103,6 +103,12 @@ struct FrozenScreen: View {
                 Label("Menu", systemImage: "menucard")
             }
             .buttonStyle(.bordered)
+            Button {
+                model.setEnglishOverlay(!model.englishOverlay)
+            } label: {
+                Label(model.englishOverlay ? "EN ✓" : "EN", systemImage: "character.bubble")
+            }
+            .buttonStyle(.bordered)
         }
         .padding()
         .background(.black.opacity(0.55))
@@ -211,11 +217,18 @@ struct AnnotationOverlay: View {
                 context.fill(Path(drag), with: .color(badgeGreen.opacity(0.12)))
                 context.stroke(Path(drag), with: .color(badgeGreen), lineWidth: 2)
             }
-            for word in model.words {
-                drawWord(word, in: context)
+            // The EN style replaces the pinyin and glosses with translation
+            // captions over the sentences.
+            if !model.englishOverlay {
+                for word in model.words {
+                    drawWord(word, in: context)
+                }
             }
             if let whole = model.wholeImage {
                 drawBadges(whole, in: context)
+                if model.englishOverlay {
+                    drawTranslationCaptions(whole, in: context)
+                }
             }
         }
     }
@@ -260,6 +273,36 @@ struct AnnotationOverlay: View {
             context.draw(Text("\(i + 1)")
                 .font(.system(size: 12, weight: .bold))
                 .foregroundColor(.black), at: CGPoint(x: circle.midX, y: circle.midY))
+        }
+    }
+
+    /// EN style: each sentence's translation as a caption pill above its box.
+    /// A pill because a translation is a phrase, not a syllable — dark behind
+    /// it so it stays readable over any photo.
+    private func drawTranslationCaptions(_ whole: WholeImage, in context: GraphicsContext) {
+        let captionYellow = Color(red: 1.0, green: 0.878, blue: 0.541)
+        for (i, sentence) in whole.sentences.enumerated() {
+            let english = whole.translations[i]
+            guard !english.isEmpty else { continue }
+            let box = layout.viewRect(sentence.box)
+            let fontSize = min(16, max(10, box.height * 0.42))
+            let text = Text(english)
+                .font(.system(size: fontSize, weight: .semibold))
+                .foregroundStyle(captionYellow)
+                .lineLimit(2)
+                .truncationMode(.tail)
+            let size = context.resolve(text).size
+            let pad: CGFloat = 5
+            let pillWidth = size.width + pad * 2
+            let pillHeight = size.height + pad * 2
+            let pill = CGRect(x: box.midX - pillWidth / 2, y: box.minY - pillHeight - 2,
+                              width: pillWidth, height: pillHeight)
+            // A caption that would land off the photo is left out, like a gloss
+            // with no free space.
+            guard let onPhoto = pill.intersection(layout.image), onPhoto.width > 4 else { continue }
+            let background = Path(roundedRect: pill, cornerRadius: 6)
+            context.fill(background, with: .color(.black.opacity(0.78)))
+            context.draw(text, at: CGPoint(x: pill.midX, y: pill.midY))
         }
     }
 
